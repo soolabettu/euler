@@ -6,16 +6,21 @@
 #include<string.h>
 #include <time.h>
 
-static double fun(int, int);
 static double bottomup_dp(int ,int);
+static double topdown_dp(int);
+
+#define R 24690
+#define B 12345
 
 int main(void) {
     struct timespec start, end;
     double (*ptr)(int, int);
+    double (*ptr1)(int);
     int started = clock_gettime(CLOCK_MONOTONIC, &start);
-    ptr = &fun;
-    ptr = &bottomup_dp;
-    printf("%.10f\n", (*ptr)(24690, 12345));
+    //ptr = &bottomup_dp;
+    ptr1 = &topdown_dp;
+    (*ptr1)(R);
+    printf("%.10f\n", (*ptr1)(R));
     int stopped = clock_gettime(CLOCK_MONOTONIC, &end);
     if (started == 0 && stopped == 0) {
         double elapsed_s = (end.tv_sec - start.tv_sec)
@@ -26,7 +31,6 @@ int main(void) {
     }
 }
 
-double dict[24691][12346];
 
 /*
  * P(r,b) is the probability that only black cards remain at the end.
@@ -39,25 +43,6 @@ double dict[24691][12346];
  * Divide both counts by r/2 to get weights 2*b and r-1. Their sum
  * normalizes the weighted average of the two successor probabilities.
  */
-static double fun(int r, int b) {
-    if (r == 0) {
-        return 1;
-    }
-
-    if (b == 0) {
-        return 0;
-    }
-
-    if (dict[r][b] != 0) {
-        return dict[r][b];
-    }
-
-    double p =  (2 * b * fun(r, b-1) + (r-1) * fun(r-2, b)) / (r+2*b-1);
-    dict[r][b] = p;
-    return p;
-}
-
-
 
 static double bottomup_dp(int x, int y) {
     /* Start with the row for zero red cards. */
@@ -84,3 +69,33 @@ static double bottomup_dp(int x, int y) {
 
     return old_dp[y];
 }
+
+
+static double topdown_dp(int r) {
+    static double dp[B+1];
+    static double old_dp[B+1];
+    static double *p1 = dp;
+    static double *p2 = old_dp;
+
+    if (r == 0) {
+        p2[0] = 0;
+        for (int i = 1;i <= B;++i) {
+            p2[i] = 1;
+        }
+
+        return p2[B];
+    }
+
+    topdown_dp(r-2);
+    for (int b = 1;b <= B;++b) {
+        p1[b] = (2 * b * p1[b-1] + (r-1) * p2[b]) / (r + 2*b -1);
+    }
+
+    double *temp = p1;
+    p1 = p2;
+    p2 = temp;
+    return p2[B];
+}
+
+
+
