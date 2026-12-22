@@ -3,32 +3,42 @@
 #include <stdint.h>
 #include<stdio.h>
 #include <sys/types.h>
-#include<string.h>
 #include <time.h>
+#include<string.h>
 
-static double bottomup_dp(int ,int);
+static double bottomup_dp(void);
 static double topdown_dp(int);
 
 #define R 24690
 #define B 12345
 
-int main(void) {
-    struct timespec start, end;
-    double (*ptr)(int, int);
-    double (*ptr1)(int);
-    int started = clock_gettime(CLOCK_MONOTONIC, &start);
-    //ptr = &bottomup_dp;
-    ptr1 = &topdown_dp;
-    (*ptr1)(R);
-    printf("%.10f\n", (*ptr1)(R));
+static void show_time(const char *name, int started, const struct timespec *start) {
+    struct timespec end;
     int stopped = clock_gettime(CLOCK_MONOTONIC, &end);
     if (started == 0 && stopped == 0) {
-        double elapsed_s = (end.tv_sec - start.tv_sec)
-                         + (end.tv_nsec - start.tv_nsec) / 1e9;
-        fprintf(stderr, "Elapsed time: %.6f seconds\n", elapsed_s);
+        double elapsed_s = (end.tv_sec - start->tv_sec)
+                         + (end.tv_nsec - start->tv_nsec) / 1e9;
+        fprintf(stderr, "%s elapsed time: %.6f seconds\n", name, elapsed_s);
     } else {
-        fprintf(stderr, "Elapsed time unavailable\n");
+        fprintf(stderr, "%s elapsed time unavailable\n", name);
     }
+}
+
+int main(void) {
+    struct timespec start;
+    double (*ptr)(void) = bottomup_dp;
+    double (*ptr1)(int) = topdown_dp;
+
+    /* Time each solver separately. show_time stops the clock before printing. */
+    int started = clock_gettime(CLOCK_MONOTONIC, &start);
+    double bottom = ptr();
+    show_time("bottomup", started, &start);
+    printf("bottomup-> %.10f\n", bottom);
+
+    started = clock_gettime(CLOCK_MONOTONIC, &start);
+    double top = ptr1(R);
+    show_time("topdown", started, &start);
+    printf("topdown-> %.10f\n", top);
 }
 
 
@@ -42,59 +52,52 @@ int main(void) {
  *   red-red: r*(r-1)/2 pairs discard both reds, leaving (r-2,b)
  * Divide both counts by r/2 to get weights 2*b and r-1. Their sum
  * normalizes the weighted average of the two successor probabilities.
+ *
+ * Both solvers update one row in place, from left to right. Before
+ * writing dp[b], dp[b-1] already holds P(r,b-1) for the current row
+ * and dp[b] still holds P(r-2,b) from the previous row.
+ * The loop starts at b = 1, so dp[0] stays zero for every positive r.
  */
 
-static double bottomup_dp(int x, int y) {
-    /* Start with the row for zero red cards. */
-    double old_dp[y+1];
-    for (int i = 0;i <= y;++i) {
-        old_dp[i] = 1;
+static double bottomup_dp(void) {
+    /* Set P(0,b) to 1.0 for b > 0. memset would repeat a byte value. */
+    double dp[B+1];
+    dp[0] = 0.0;
+    for (int b = 1; b <= B; ++b) {
+        dp[b] = 1.0;
     }
 
     /* The initial red count is even and reds leave in pairs. */
-    for (int r = 2;r <= x;r += 2) {
-        double dp[y+1];
-        /* Each new row starts with P(r,0) = 0. */
-        memset(dp, 0, sizeof(dp));
-        /* Moving left to right gives us P(r,b-1) in dp[b-1].
-         * The previous row still holds P(r-2,b) in old_dp[b]. */
-        for (int b = 1;b <= y;++b) {
-            dp[b] = (2 * b * dp[b-1] + (r-1) * old_dp[b]) / (r + 2*b -1);
-        }
-
-        for (int i = 0;i <= y;++i) {
-            old_dp[i] = dp[i];
+    for (int r = 2;r <= R;r += 2) {
+        for (int b = 1;b <= B;++b) {
+            dp[b] = (2 * b * dp[b-1] + (r-1) * dp[b]) / (r + 2*b -1);
         }
     }
 
-    return old_dp[y];
+    return dp[B];
 }
 
 
 static double topdown_dp(int r) {
+    /* All recursive calls share this row. Only the call stack grows with r. */
     static double dp[B+1];
-    static double old_dp[B+1];
-    static double *p1 = dp;
-    static double *p2 = old_dp;
 
     if (r == 0) {
-        p2[0] = 0;
+        dp[0] = 0;
         for (int i = 1;i <= B;++i) {
-            p2[i] = 1;
+            dp[i] = 1;
         }
 
-        return p2[B];
+        return dp[B];
     }
 
+    /* The recursive call fills row r-2. Build row r as the stack unwinds. */
     topdown_dp(r-2);
     for (int b = 1;b <= B;++b) {
-        p1[b] = (2 * b * p1[b-1] + (r-1) * p2[b]) / (r + 2*b -1);
+        dp[b] = (2 * b * dp[b-1] + (r-1) * dp[b]) / (r + 2*b -1);
     }
 
-    double *temp = p1;
-    p1 = p2;
-    p2 = temp;
-    return p2[B];
+    return dp[B];
 }
 
 
