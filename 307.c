@@ -41,13 +41,8 @@ static void solve() {
         pprev *= prod;
     }
 
-    /* Diagnostic: P_0 is about 3.64e-88, so fixed-point output rounds
-     * it to zero. The stored value still seeds the recurrence below. */
-    printf("%.10Lf\n", pprev);
-
-    /* The exact sum starts with P_0. Starting at zero here omits P_0
-     * from the sum, which has no effect at ten decimal places. */
-    long double sum = 0;
+    /* Include P_0 once here. The first loop iteration adds P_1. */
+    long double sum = pprev;
 
     /*
      * On entry to iteration r, pprev already holds P_r. Canceling
@@ -61,10 +56,9 @@ static void solve() {
      *   r = 1     uses P_1 to compute and add P_2
      *   r = 9999  uses P_9999 to compute and add P_10000
      * Starting at r = 1 would apply the P_2 / P_1 ratio to P_0.
-     * The inclusive bound takes one extra step at r = 10000. No single
-     * defects remain to pair, so the factor k - 2r makes that term zero.
+     * Stop after P_10000 because all 20,000 defects are then paired.
      */
-    for (int r = 0;r <= 10000;++r) {
+    for (int r = 0;r < 10000;++r) {
         pnext = (pprev*(20000 - 2*r - 1)*(20000-2*r)) / (2.0L*(r+1)*(980001 + r));
         pprev = pnext;
         sum += pnext;
